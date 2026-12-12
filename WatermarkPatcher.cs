@@ -34,7 +34,12 @@ internal static class WatermarkPatcher
             var original = new byte[patch.Length];
             if (!Native.ReadProcessMemory(handle, address, original, (nuint)original.Length, out var read) || read != (nuint)original.Length)
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not read the watermark routine.");
-            if (original.SequenceEqual(patch)) return "The watermark routine is already disabled in this Explorer session.";
+            if (original.SequenceEqual(patch))
+            {
+                var refreshed = Native.RefreshDesktop();
+                var refreshStatus = refreshed ? "desktop refresh requested" : "desktop refresh could not be requested";
+                return $"The watermark routine is already disabled at RVA 0x{rva:X} ({resolution}); {refreshStatus}.";
+            }
             if (original.All(b => b == 0x00 || b == 0xCC)) return "The symbol resolved to an unexpected code region. No memory was changed.";
 
             if (!Native.VirtualProtectEx(handle, address, (nuint)patch.Length, Native.PAGE_EXECUTE_READWRITE, out var oldProtect))
@@ -46,7 +51,9 @@ internal static class WatermarkPatcher
                 Native.FlushInstructionCache(handle, address, (nuint)patch.Length);
             }
             finally { Native.VirtualProtectEx(handle, address, (nuint)patch.Length, oldProtect, out _); }
-            return $"Applied to Explorer (PID {processId}) using {resolution}. The change lasts until this Explorer process exits.";
+            var desktopRefreshed = Native.RefreshDesktop();
+            var desktopStatus = desktopRefreshed ? "Desktop refresh requested." : "Desktop refresh could not be requested.";
+            return $"Applied to Explorer (PID {processId}) using {resolution}. The change lasts until this Explorer process exits. {desktopStatus}";
         }
         finally { Native.CloseHandle(handle); }
     }
@@ -104,6 +111,11 @@ internal static class WatermarkPatcher
         internal const uint PROCESS_VM_WRITE = 0x0020;
         internal const uint PROCESS_QUERY_INFORMATION = 0x0400;
         internal const uint PAGE_EXECUTE_READWRITE = 0x40;
+        private const uint SHCNE_ASSOCCHANGED = 0x08000000;
+        private const uint SHCNF_IDLIST = 0x0000;
+        private const uint GW_CHILD = 5;
+        private const uint WM_COMMAND = 0x0111;
+        private const int ShowDesktopIconsCommand = 0x7402;
         internal const uint SYMOPT_UNDNAME = 0x00000002;
         internal const uint SYMOPT_DEFERRED_LOADS = 0x00000004;
         internal const uint SYMOPT_FAIL_CRITICAL_ERRORS = 0x00000200;
@@ -133,6 +145,35 @@ internal static class WatermarkPatcher
         internal delegate bool EnumSymbolsProc(IntPtr symbolInfo, uint symbolSize, IntPtr userContext);
 
         [DllImport("kernel32.dll")] internal static extern IntPtr GetCurrentProcess();
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowW(string className, string windowName);
+        [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+        [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr SendMessageW(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+        [DllImport("shell32.dll")] private static extern void SHChangeNotify(uint eventId, uint flags, IntPtr item1, IntPtr item2);
+
+        internal static bool RefreshDesktop()
+        {
+            var programManager = FindWindowW("Progman", "Program Manager");
+            var workerWindow = GetWindow(programManager, GW_CHILD);
+            var desktopIcons = GetWindow(workerWindow, GW_CHILD);
+            if (programManager == IntPtr.Zero || workerWindow == IntPtr.Zero || desktopIcons == IntPtr.Zero) return false;
+
+            if (IsWindowVisible(desktopIcons))
+            {
+                // UWD2 uses this shell notification to trigger a desktop repaint.
+                SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero);
+                return true;
+            }
+            else
+            {
+                // With desktop icons hidden, the notification does not repaint
+                // the watermark; toggle the desktop icons off and back on.
+                var command = new IntPtr(ShowDesktopIconsCommand);
+                _ = SendMessageW(workerWindow, WM_COMMAND, command, IntPtr.Zero);
+                _ = SendMessageW(workerWindow, WM_COMMAND, command, IntPtr.Zero);
+                return true;
+            }
+        }
         [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool CloseHandle(IntPtr handle);
         [DllImport("kernel32.dll", SetLastError = true)] internal static extern IntPtr OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, int processId);
         [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool ReadProcessMemory(IntPtr process, IntPtr address, [Out] byte[] buffer, nuint size, out nuint read);
