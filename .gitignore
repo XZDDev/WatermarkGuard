@@ -1,0 +1,24 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+[Aa]rtifacts/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Rider / IntelliJ
+.idea/
+
+# NuGet packages and local tool state
+*.nupkg
+packages/
+.dotnet/
+
+# Release installers belong in GitHub Releases, not the source tree.
+Releases/*.exe
+Releases/*.msi
+Releases/*.msix
