@@ -43,4 +43,4 @@ The project targets `net10.0-windows10.0.19041.0`. It uses WinUI 3 and a native 
 
 ## Licensing and attribution
 
-UWD2 is licensed under AGPL-3.0. This project follows its documented approach and references the same internal symbol. Keep the upstream attribution and AGPL-3.0 terms with any derivative distribution, and include the applicable license text and corresponding source when distributing a release.
+This project is licensed under the GNU Affero General Public License v3.0; see [`LICENSE`](LICENSE). It is inspired by [UWD2](https://github.com/machineonamission/uwd2), which is also licensed under AGPL-3.0. Keep the upstream attribution and applicable license terms with derivative distributions, and include the corresponding source when distributing a release.
