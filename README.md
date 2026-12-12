@@ -2,7 +2,7 @@
 
 ![Watermark Guard icon](Assets/WatermarkGuardIcon.png)
 
-Watermark Guard is a WinUI 3 utility for keeping the Windows Insider build watermark hidden while the current user's Explorer process is running. It resolves the watermark routine using matching `shell32.dll` public symbols, patches the live `explorer.exe` process, and watches for Explorer restarts so it can apply the change again. The app can optionally start hidden in the notification area when you sign in.
+Watermark Guard is a WinUI 3 utility for keeping the Windows Insider build watermark hidden while the current user's Explorer process is running. It resolves the watermark routine using matching `shell32.dll` public symbols, with architecture-specific unique-signature fallbacks when a new Insider PDB is not yet available. It patches the live `explorer.exe` process and watches for Explorer restarts so it can apply the change again. The app can optionally start hidden in the notification area when you sign in.
 
 Created by [@XZDDev](https://github.com/XZDDev) · [xzddev.uk](https://xzddev.uk)
 
@@ -14,7 +14,7 @@ Created by [@XZDDev](https://github.com/XZDDev) · [xzddev.uk](https://xzddev.uk
 4. Leave the app running in the notification area to monitor Explorer. Closing the window minimizes it there; choose **Exit** from the tray menu to stop it.
 5. Turn on **Keep active across Explorer and Windows restarts** if you want the app to start hidden at sign-in. This setting applies only to your Windows account.
 
-The app's **Apply now** button retries the current Explorer process. If symbol lookup fails, check internet access and confirm the Windows build is supported. Explorer or Windows updates can change the internal routine.
+The app's **Apply now** button retries the current Explorer process. If symbol lookup fails, the x64 and ARM64 builds try architecture-specific structural scans and proceed only when each scan finds one unique candidate. Explorer or Windows updates can change the internal routine.
 
 ## Contributor setup
 

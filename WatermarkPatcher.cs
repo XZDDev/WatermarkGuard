@@ -20,7 +20,7 @@ internal static class WatermarkPatcher
             .FirstOrDefault(m => string.Equals(m.ModuleName, "shell32.dll", StringComparison.OrdinalIgnoreCase));
         if (shell32 is null) return "Could not find shell32.dll in the Explorer process.";
 
-        var rva = ResolveWatermarkRva();
+        var (rva, resolution) = ResolveWatermarkRva();
         var address = new IntPtr(checked(shell32.BaseAddress.ToInt64() + (long)rva));
         var patch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
             ? new byte[] { 0xC0, 0x03, 0x5F, 0xD6 } // ARM64 RET
@@ -46,12 +46,12 @@ internal static class WatermarkPatcher
                 Native.FlushInstructionCache(handle, address, (nuint)patch.Length);
             }
             finally { Native.VirtualProtectEx(handle, address, (nuint)patch.Length, oldProtect, out _); }
-            return $"Applied to Explorer (PID {processId}). The change lasts until this Explorer process exits.";
+            return $"Applied to Explorer (PID {processId}) using {resolution}. The change lasts until this Explorer process exits.";
         }
         finally { Native.CloseHandle(handle); }
     }
 
-    private static ulong ResolveWatermarkRva()
+    private static (ulong Rva, string Method) ResolveWatermarkRva()
     {
         lock (SymbolLock)
         {
@@ -81,9 +81,17 @@ internal static class WatermarkPatcher
                 };
                 _ = Native.SymEnumSymbols(current, moduleBase, SymbolMask, callback, IntPtr.Zero);
                 GC.KeepAlive(callback);
-                if (found == 0)
-                    throw new InvalidOperationException("The installed shell32 symbols do not contain CDesktopWatermark::s_DesktopBuildPaint. This Windows build may have changed the implementation.");
-                return found;
+                if (found != 0) return (found, "matching Microsoft symbols");
+
+                // New Insider flights sometimes arrive before their matching PDB.
+                // Architecture-specific fallbacks return a target only when
+                // exactly one candidate is found.
+                var bytes = File.ReadAllBytes(image);
+                var candidate = RuntimeInformation.ProcessArchitecture == Architecture.X64
+                    ? WatermarkStructuralScanner.FindUniqueX64PaintRoutine(bytes)
+                    : WatermarkStructuralScanner.FindUniqueArm64PaintRoutine(bytes);
+                if (candidate is uint rva) return (rva, "a unique shell32 GDI signature");
+                throw new InvalidOperationException("Could not identify CDesktopWatermark::s_DesktopBuildPaint from matching symbols or a unique architecture-specific GDI signature. The PDB may not be published yet, or this build may use a different implementation. No memory was changed.");
             }
             finally { Native.SymCleanup(current); }
         }
