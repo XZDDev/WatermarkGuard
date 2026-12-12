@@ -15,10 +15,7 @@ internal static class WatermarkStructuralScanner
         {
             var sections = ReadSections(image);
             if (sections.Count == 0) return null;
-            var iatSlot = FindImportSlot(image, sections, "GDI32.dll", "SetTextColor");
-            if (iatSlot is null) return null;
-            var iatSlot = FindImportSlot(image, sections, "GDI32.dll", "SetTextColor");
-            if (iatSlot is null) return null;
+            if (FindImportSlot(image, sections, "GDI32.dll", "SetTextColor") is not uint iatSlot) return null;
 
             var candidates = new HashSet<uint>();
             foreach (var section in sections.Where(s => (s.Flags & ExecutableSection) != 0))
@@ -57,16 +54,16 @@ internal static class WatermarkStructuralScanner
         {
             var sections = ReadSections(image);
             if (sections.Count == 0) return null;
+            if (FindImportSlot(image, sections, "GDI32.dll", "SetTextColor") is not uint iatSlot) return null;
             var pe = BitConverter.ToInt32(image, 0x3c);
             var optional = pe + 24;
             var exceptionRva = BitConverter.ToUInt32(image, optional + 136);
             var exceptionSize = BitConverter.ToUInt32(image, optional + 140);
-            var table = RvaToOffset(sections, exceptionRva);
-            if (table is null || exceptionSize < 8) return null;
+            if (RvaToOffset(sections, exceptionRva) is not uint table || exceptionSize < 8) return null;
 
             var candidates = new HashSet<uint>();
-            var limit = Math.Min((ulong)image.Length, (ulong)table.Value + exceptionSize);
-            for (var entry = (int)table.Value; entry + 8 <= (long)limit; entry += 8)
+            var limit = Math.Min((ulong)image.Length, (ulong)table + exceptionSize);
+            for (var entry = (int)table; entry + 8 <= (long)limit; entry += 8)
             {
                 var begin = BitConverter.ToUInt32(image, entry);
                 var unwind = BitConverter.ToUInt32(image, entry + 4);
@@ -79,10 +76,10 @@ internal static class WatermarkStructuralScanner
                 }
                 else if (flag == 0)
                 {
-                    var xdataOffset = RvaToOffset(sections, unwind);
-                    if (xdataOffset is null || xdataOffset.Value + 4 > image.Length) continue;
+                    if (RvaToOffset(sections, unwind) is not uint xdataOffset ||
+                        (ulong)xdataOffset + 4 > (ulong)image.Length) continue;
                     // Unpacked ARM64 xdata: low 18 bits are instruction count.
-                    length = (BitConverter.ToUInt32(image, (int)xdataOffset.Value) & 0x3ffff) * 4;
+                    length = (BitConverter.ToUInt32(image, (int)xdataOffset) & 0x3ffff) * 4;
                 }
                 else
                 {
@@ -91,9 +88,9 @@ internal static class WatermarkStructuralScanner
                 }
 
                 if (length < 8 || (ulong)begin + length > uint.MaxValue) continue;
-                var functionOffset = RvaToOffset(sections, begin);
-                if (functionOffset is null || (ulong)functionOffset.Value + length > image.Length) continue;
-                if (LooksLikeWhiteTextPainter(image, (int)functionOffset.Value, (int)length, begin, iatSlot.Value))
+                if (RvaToOffset(sections, begin) is not uint functionOffset ||
+                    (ulong)functionOffset + length > (ulong)image.Length) continue;
+                if (LooksLikeWhiteTextPainter(image, (int)functionOffset, (int)length, begin, iatSlot))
                     candidates.Add(begin);
             }
             return candidates.Count == 1 ? candidates.Single() : null;

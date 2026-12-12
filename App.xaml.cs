@@ -22,7 +22,13 @@ public partial class App : Microsoft.UI.Xaml.Application
         }
         catch (Exception ex)
         {
-            MessageBoxW(IntPtr.Zero, ex.ToString(), "Watermark Guard failed to start", 0x10);
+            var line = ex.GetType().GetProperty("LineNumber")?.GetValue(ex);
+            var position = ex.GetType().GetProperty("LinePosition")?.GetValue(ex);
+            var location = line is not null || position is not null
+                ? $"\nXAML location: line {line ?? "?"}, position {position ?? "?"}"
+                : string.Empty;
+            var details = $"{ex}{location}\nHRESULT: 0x{ex.HResult:X8}";
+            MessageBoxW(IntPtr.Zero, details, "Watermark Guard failed to start", 0x10);
         }
     }
 
