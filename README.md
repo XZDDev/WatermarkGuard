@@ -58,6 +58,7 @@ The project targets `net10.0-windows10.0.19041.0`. It uses WinUI 3 and a native 
 - The optional sign-in setting writes to the current user's `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` key. Disable it there in the app or remove the entry if you no longer want automatic startup.
 - Internet access is required when symbols need to be fetched or refreshed. Cached PDBs and reference images are kept under `%LOCALAPPDATA%\WatermarkGuard\Symbols`.
 - Current support intent is x64 and ARM64; x86 is not supported.
+- Last tested on Windows 11 Pro Insider Preview build `29716.1001.rs_prerelease.261118-1702` (x64).
 
 ## Licensing and attribution
 
