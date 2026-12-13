@@ -13,6 +13,7 @@ namespace WatermarkGuard;
 public sealed partial class MainWindow : Window
 {
     private const string SvsvcRegistryPath = @"SYSTEM\CurrentControlSet\Services\svsvc";
+    private const string SvsvcUserSettingsPath = @"Software\WatermarkGuard";
     private const string SvsvcOriginalStartSetting = "SvsvcOriginalStart";
     private readonly ExplorerMonitor _monitor = new();
     private readonly TrayHost _tray;
@@ -169,9 +170,8 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var settings = ApplicationData.Current.LocalSettings.Values;
-            if (!settings.ContainsKey(SvsvcOriginalStartSetting))
-                settings[SvsvcOriginalStartSetting] = ReadSvsvcStartValue();
+            if (!HasSavedSvsvcStartValue())
+                SaveSvsvcStartValue(ReadSvsvcStartValue());
 
             await SetSvsvcStartValueElevatedAsync(4);
             SvsvcStatusText.Text = "svsvc startup is set to Disabled. Restart Windows for the change to take effect.";
@@ -185,8 +185,8 @@ public sealed partial class MainWindow : Window
 
     private async void RestoreSvsvcButton_Click(object sender, RoutedEventArgs e)
     {
-        var settings = ApplicationData.Current.LocalSettings.Values;
-        if (!settings.TryGetValue(SvsvcOriginalStartSetting, out var saved) || saved is not int originalStart)
+        var originalStart = ReadSavedSvsvcStartValue();
+        if (originalStart is null)
         {
             SvsvcStatusText.Text = "There is no saved svsvc startup value to restore.";
             return;
@@ -194,9 +194,9 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            await SetSvsvcStartValueElevatedAsync(originalStart);
-            settings.Remove(SvsvcOriginalStartSetting);
-            SvsvcStatusText.Text = $"Restored the saved svsvc startup value ({originalStart}). Restart Windows for the change to take effect.";
+            await SetSvsvcStartValueElevatedAsync(originalStart.Value);
+            ClearSavedSvsvcStartValue();
+            SvsvcStatusText.Text = $"Restored the saved svsvc startup value ({originalStart.Value}). Restart Windows for the change to take effect.";
             UpdateRestoreButton();
         }
         catch (Exception ex)
@@ -210,6 +210,28 @@ public sealed partial class MainWindow : Window
         using var key = Registry.LocalMachine.OpenSubKey(SvsvcRegistryPath, writable: false)
             ?? throw new InvalidOperationException("The svsvc service registry key was not found.");
         return (int)(key.GetValue("Start") ?? throw new InvalidOperationException("The svsvc Start value was not found."));
+    }
+
+    private static bool HasSavedSvsvcStartValue() => ReadSavedSvsvcStartValue() is not null;
+
+    private static int? ReadSavedSvsvcStartValue()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(SvsvcUserSettingsPath, writable: false);
+        var value = key?.GetValue(SvsvcOriginalStartSetting);
+        return value is int startValue ? startValue : null;
+    }
+
+    private static void SaveSvsvcStartValue(int value)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(SvsvcUserSettingsPath, writable: true)
+            ?? throw new InvalidOperationException("Could not open Watermark Guard's per-user settings key.");
+        key.SetValue(SvsvcOriginalStartSetting, value, RegistryValueKind.DWord);
+    }
+
+    private static void ClearSavedSvsvcStartValue()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(SvsvcUserSettingsPath, writable: true);
+        key?.DeleteValue(SvsvcOriginalStartSetting, throwOnMissingValue: false);
     }
 
     private static async Task SetSvsvcStartValueElevatedAsync(int value)
@@ -231,7 +253,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            SvsvcStatusText.Text = $"Current svsvc Start value: {ReadSvsvcStartValue()}. The saved restore value is {(ApplicationData.Current.LocalSettings.Values.ContainsKey(SvsvcOriginalStartSetting) ? "available" : "not set")}.";
+            SvsvcStatusText.Text = $"Current svsvc Start value: {ReadSvsvcStartValue()}. The saved restore value is {(HasSavedSvsvcStartValue() ? "available" : "not set")}.";
         }
         catch (Exception ex)
         {
@@ -241,7 +263,7 @@ public sealed partial class MainWindow : Window
     }
 
     private void UpdateRestoreButton() =>
-        RestoreSvsvcButton.IsEnabled = ApplicationData.Current.LocalSettings.Values.ContainsKey(SvsvcOriginalStartSetting);
+        RestoreSvsvcButton.IsEnabled = HasSavedSvsvcStartValue();
 
     private void ShowWindow()
     {
