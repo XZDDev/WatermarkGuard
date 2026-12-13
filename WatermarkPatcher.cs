@@ -3,10 +3,9 @@ using System.Runtime.InteropServices;
 
 namespace WatermarkGuard;
 
-/// <summary>Resolves the watermark routine from Microsoft's matching shell32 PDB and patches only the live Explorer process.</summary>
+/// <summary>Resolves the watermark routine from the installed shell32 PDB and patches only the live Explorer process.</summary>
 internal static class WatermarkPatcher
 {
-    private const string SymbolMask = "*CDesktopWatermark*";
     private static readonly object SymbolLock = new();
 
     public static string Apply(int processId)
@@ -38,7 +37,7 @@ internal static class WatermarkPatcher
             {
                 var refreshed = Native.RefreshDesktop();
                 var refreshStatus = refreshed ? "desktop refresh requested" : "desktop refresh could not be requested";
-                return $"The watermark routine is already disabled at RVA 0x{rva:X} ({resolution}); {refreshStatus}.";
+                return $"The watermark routine is already disabled at RVA 0x{rva:X} for Explorer PID {processId} ({resolution}); {refreshStatus}.";
             }
             if (original.All(b => b == 0x00 || b == 0xCC)) return "The symbol resolved to an unexpected code region. No memory was changed.";
 
@@ -63,44 +62,13 @@ internal static class WatermarkPatcher
         lock (SymbolLock)
         {
             var image = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "shell32.dll");
-            var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WatermarkGuard", "Symbols");
-            Directory.CreateDirectory(cache);
-            Environment.SetEnvironmentVariable("_NT_SYMBOL_PATH", $"srv*{cache}*https://msdl.microsoft.com/download/symbols");
-
-            var current = Native.GetCurrentProcess();
-            if (!Native.SymInitialize(current, null, false))
-                throw new InvalidOperationException($"DbgHelp symbol initialization failed ({Marshal.GetLastWin32Error()}).");
-            try
-            {
-                Native.SymSetOptions(Native.SYMOPT_UNDNAME | Native.SYMOPT_DEFERRED_LOADS | Native.SYMOPT_FAIL_CRITICAL_ERRORS);
-                var moduleBase = Native.SymLoadModuleEx(current, IntPtr.Zero, image, null, 0, 0, IntPtr.Zero, 0);
-                if (moduleBase == 0) throw new InvalidOperationException($"Could not load symbols for the installed shell32.dll ({Marshal.GetLastWin32Error()}).");
-
-                ulong found = 0;
-                Native.EnumSymbolsProc callback = (IntPtr symbolPtr, uint symbolSize, IntPtr _) =>
-                {
-                    var symbol = Marshal.PtrToStructure<Native.SymbolInfo>(symbolPtr);
-                    if (symbol.Name?.Contains("s_DesktopBuildPaint", StringComparison.OrdinalIgnoreCase) == true)
-                    {
-                        found = symbol.Address - symbol.ModBase;
-                    }
-                    return true;
-                };
-                _ = Native.SymEnumSymbols(current, moduleBase, SymbolMask, callback, IntPtr.Zero);
-                GC.KeepAlive(callback);
-                if (found != 0) return (found, "matching Microsoft symbols");
-
-                // New Insider flights sometimes arrive before their matching PDB.
-                // Architecture-specific fallbacks return a target only when
-                // exactly one candidate is found.
-                var bytes = File.ReadAllBytes(image);
-                var candidate = RuntimeInformation.ProcessArchitecture == Architecture.X64
-                    ? WatermarkStructuralScanner.FindUniqueX64PaintRoutine(bytes)
-                    : WatermarkStructuralScanner.FindUniqueArm64PaintRoutine(bytes);
-                if (candidate is uint rva) return (rva, "a unique shell32 GDI signature");
-                throw new InvalidOperationException("Could not identify CDesktopWatermark::s_DesktopBuildPaint from matching symbols or a unique architecture-specific GDI signature. The PDB may not be published yet, or this build may use a different implementation. No memory was changed.");
-            }
-            finally { Native.SymCleanup(current); }
+            // Resolve directly from shell32.dll's CodeView GUID+age PDB first,
+            // following UWD2. The neighboring-build match is the only fallback.
+            var bytes = File.ReadAllBytes(image);
+            var resolved = WatermarkNeighborResolver.TryResolve(image, bytes,
+                RuntimeInformation.ProcessArchitecture, out var diagnostic);
+            if (resolved is { } match) return (match.Rva, match.Resolution);
+            throw new InvalidOperationException($"No change was made. {diagnostic}");
         }
     }
 
@@ -116,35 +84,6 @@ internal static class WatermarkPatcher
         private const uint GW_CHILD = 5;
         private const uint WM_COMMAND = 0x0111;
         private const int ShowDesktopIconsCommand = 0x7402;
-        internal const uint SYMOPT_UNDNAME = 0x00000002;
-        internal const uint SYMOPT_DEFERRED_LOADS = 0x00000004;
-        internal const uint SYMOPT_FAIL_CRITICAL_ERRORS = 0x00000200;
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
-        internal struct SymbolInfo
-        {
-            public uint SizeOfStruct;
-            public uint TypeIndex;
-            public ulong Reserved1;
-            public ulong Reserved2;
-            public uint Index;
-            public uint Size;
-            public ulong ModBase;
-            public uint Flags;
-            public ulong Value;
-            public ulong Address;
-            public uint Register;
-            public uint Scope;
-            public uint Tag;
-            public uint NameLen;
-            public uint MaxNameLen;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 512)] public string? Name;
-        }
-
-        [UnmanagedFunctionPointer(CallingConvention.Winapi, CharSet = CharSet.Ansi)]
-        internal delegate bool EnumSymbolsProc(IntPtr symbolInfo, uint symbolSize, IntPtr userContext);
-
-        [DllImport("kernel32.dll")] internal static extern IntPtr GetCurrentProcess();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowW(string className, string windowName);
         [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
         [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindowVisible(IntPtr hwnd);
@@ -181,10 +120,5 @@ internal static class WatermarkPatcher
         [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool VirtualProtectEx(IntPtr process, IntPtr address, nuint size, uint newProtect, out uint oldProtect);
         [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool FlushInstructionCache(IntPtr process, IntPtr address, nuint size);
 
-        [DllImport("dbghelp.dll", CharSet = CharSet.Unicode, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool SymInitialize(IntPtr process, string? searchPath, [MarshalAs(UnmanagedType.Bool)] bool invadeProcess);
-        [DllImport("dbghelp.dll")] internal static extern uint SymSetOptions(uint options);
-        [DllImport("dbghelp.dll", CharSet = CharSet.Unicode, SetLastError = true)] internal static extern ulong SymLoadModuleEx(IntPtr process, IntPtr file, string imageName, string? moduleName, ulong baseOfDll, uint dllSize, IntPtr data, uint flags);
-        [DllImport("dbghelp.dll", CharSet = CharSet.Ansi, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool SymEnumSymbols(IntPtr process, ulong baseOfDll, string mask, EnumSymbolsProc callback, IntPtr userContext);
-        [DllImport("dbghelp.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool SymCleanup(IntPtr process);
     }
 }

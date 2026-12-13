@@ -11,7 +11,7 @@
         <ScrollViewer Grid.Row="0">
             <StackPanel Spacing="18" Padding="28" MaxWidth="720" HorizontalAlignment="Left">
                 <StackPanel Orientation="Horizontal" Spacing="12">
-                    <Image x:Name="HeaderIcon" Width="52" Height="52" Stretch="Uniform" VerticalAlignment="Center"
+                    <Image x:Name="HeaderIcon" Width="42" Height="42" Stretch="Uniform" VerticalAlignment="Center"
                            AutomationProperties.Name="Watermark Guard icon" />
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                         <TextBlock Text="Watermark Guard" Style="{StaticResource TitleTextBlockStyle}" />
@@ -23,6 +23,8 @@
                     <StackPanel Spacing="8">
                         <TextBlock Text="Current status" FontWeight="SemiBold" />
                         <TextBlock x:Name="StatusText" Text="Starting…" TextWrapping="Wrap" />
+                        <TextBlock x:Name="StatusDetailText" Visibility="Collapsed" Opacity="0.7"
+                                   FontSize="12" TextWrapping="Wrap" />
                         <TextBlock x:Name="SystemText" Opacity="0.7" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
@@ -39,10 +41,11 @@
                          Title="Preview build caveat"
                          Message="This changes Explorer's live process memory. It does not activate Windows or alter system files. Windows updates can change the internal symbol and temporarily break compatibility." />
 
-                <TextBlock Text="The app uses Microsoft's public symbol server to locate the watermark routine. The tray process must remain running for Explorer restarts to be handled." TextWrapping="Wrap" Opacity="0.7" />
+                <TextBlock Text="Watermark Guard checks shell32's matching PDB first, then a validated nearby Insider PDB if needed. Keep the tray app running to reapply the change after Explorer restarts." TextWrapping="Wrap" Opacity="0.7" />
             </StackPanel>
         </ScrollViewer>
         <StackPanel Grid.Row="1" HorizontalAlignment="Center" Spacing="0" Padding="12,6,12,10">
+            <TextBlock x:Name="VersionText" HorizontalAlignment="Center" Opacity="0.65" FontSize="12" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
                 <TextBlock Text="Created by" VerticalAlignment="Center" Opacity="0.7" />
                 <HyperlinkButton Content="@XZDDev" NavigateUri="https://github.com/XZDDev" Padding="0" />

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace WatermarkGuard;
 
@@ -75,18 +76,34 @@ internal sealed class ExplorerMonitor : IDisposable
 
     private static int? FindExplorerPid()
     {
-        foreach (var process in Process.GetProcessesByName("explorer"))
+        // Explorer can run file-window processes separately from the desktop
+        // shell. The shell window's owner is the process that paints the
+        // desktop watermark; selecting the first explorer.exe can patch an
+        // unrelated File Explorer process and leave the desktop unchanged.
+        var shellWindow = GetShellWindow();
+        if (shellWindow == IntPtr.Zero) return null;
+
+        _ = GetWindowThreadProcessId(shellWindow, out var processId);
+        if (processId == 0 || processId > int.MaxValue) return null;
+
+        try
         {
-            try
-            {
-                if (string.Equals(process.MainModule?.FileName, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), StringComparison.OrdinalIgnoreCase))
-                    return process.Id;
-            }
-            catch { }
-            finally { process.Dispose(); }
+            using var process = Process.GetProcessById((int)processId);
+            var expectedPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            return string.Equals(process.MainModule?.FileName, expectedPath, StringComparison.OrdinalIgnoreCase)
+                ? process.Id
+                : null;
         }
-        return null;
+        catch (ArgumentException) { return null; }
+        catch (InvalidOperationException) { return null; }
+        catch (System.ComponentModel.Win32Exception) { return null; }
     }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetShellWindow();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 
     public void Dispose()
     {

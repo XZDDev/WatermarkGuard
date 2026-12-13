@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         _ = LoadHeaderIconAsync();
+        VersionText.Text = $"Version {typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "unknown"}";
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "WatermarkGuard.ico");
         AppWindow.SetIcon(iconPath);
         AppWindow.Resize(new Windows.Graphics.SizeInt32(640, 620));
@@ -55,7 +56,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"Could not load app icon: {ex.Message}";
+            SetStatus($"Could not load app icon: {ex.Message}");
         }
     }
 
@@ -66,15 +67,46 @@ public sealed partial class MainWindow : Window
     }
 
     private void Monitor_StatusChanged(object? sender, string message) =>
-        DispatcherQueue.TryEnqueue(() => StatusText.Text = message);
+        DispatcherQueue.TryEnqueue(() => SetStatus(message));
 
     private async void ApplyButton_Click(object sender, RoutedEventArgs e)
     {
         ApplyButton.IsEnabled = false;
-        StatusText.Text = "Finding the current watermark routine...";
+        SetStatus("Looking for the watermark routine…");
         var result = await _monitor.ApplyNowAsync();
-        StatusText.Text = result;
+        SetStatus(result);
         ApplyButton.IsEnabled = true;
+    }
+
+    private void SetStatus(string message)
+    {
+        var summary = message;
+        var detail = string.Empty;
+
+        if (message.StartsWith("Apply failed:", StringComparison.OrdinalIgnoreCase))
+        {
+            summary = "Couldn't locate the watermark routine. No changes were made.";
+            detail = message["Apply failed:".Length..].Trim();
+        }
+        else if (message.StartsWith("Applied to Explorer", StringComparison.OrdinalIgnoreCase))
+        {
+            summary = "The watermark routine was disabled for this Explorer session.";
+            detail = message;
+        }
+        else if (message.Contains("already disabled", StringComparison.OrdinalIgnoreCase))
+        {
+            summary = "The watermark routine is already disabled for this Explorer session.";
+            detail = message;
+        }
+        else if (message.StartsWith("Monitor error:", StringComparison.OrdinalIgnoreCase))
+        {
+            summary = "Automatic reapplication encountered an error.";
+            detail = message["Monitor error:".Length..].Trim();
+        }
+
+        StatusText.Text = summary;
+        StatusDetailText.Text = detail;
+        StatusDetailText.Visibility = string.IsNullOrWhiteSpace(detail) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void PersistenceSwitch_Toggled(object sender, RoutedEventArgs e)
@@ -91,7 +123,7 @@ public sealed partial class MainWindow : Window
             _loading = true;
             PersistenceSwitch.IsOn = StartupRegistration.IsEnabled;
             _loading = false;
-            StatusText.Text = $"Could not update sign-in setting: {ex.Message}";
+            SetStatus($"Could not update sign-in setting: {ex.Message}");
         }
     }
 
