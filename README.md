@@ -53,7 +53,8 @@ The project targets `net10.0-windows10.0.19041.0`. It uses WinUI 3 and a native 
 ## Behavior and limitations
 
 - This project is inspired by [Universal Watermark Disabler 2](https://github.com/machineonamission/uwd2). It relies on undocumented Windows internals, so compatibility depends on the Windows build.
-- It does not edit `shell32.dll`, activate Windows, or remove the separate “Activate Windows” watermark.
+- The Explorer watermark patch does not edit `shell32.dll` or activate Windows. The separate activation watermark has an opt-in beta workaround described below.
+- An opt-in beta control can set the `svsvc` (Spot Verifier) service startup value to Disabled to test whether the separate activation watermark is suppressed. This does not activate Windows or unlock paid features. Disabling the service may affect Windows system protection or restore tasks; use the in-app restore action to return to the saved startup value. A restart is required, and Windows updates may reset the setting.
 - The change is made to executable memory in the current user's `explorer.exe`. It does not install a service or request elevation. An incompatible Windows update could cause symbol resolution to fail or make Explorer unstable.
 - The optional sign-in setting writes to the current user's `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` key. Disable it there in the app or remove the entry if you no longer want automatic startup.
 - Internet access is required when symbols need to be fetched or refreshed. Cached PDBs and reference images are kept under `%LOCALAPPDATA%\WatermarkGuard\Symbols`.

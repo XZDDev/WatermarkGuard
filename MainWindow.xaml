@@ -32,6 +32,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <Button x:Name="ApplyButton" Content="Apply now" Click="ApplyButton_Click" />
                     <Button Content="Open Insider settings" Click="SettingsButton_Click" />
+                    <Button Content="Open Activation settings" Click="ActivationSettingsButton_Click" />
                 </StackPanel>
 
                 <ToggleSwitch x:Name="PersistenceSwitch" Header="Keep active across Explorer and Windows restarts"
@@ -39,9 +40,21 @@
                 <ToggleSwitch x:Name="StartMinimizedSwitch" Header="Start minimized to system tray"
                               OffContent="Off" OnContent="On" Toggled="StartMinimizedSwitch_Toggled" />
 
+                <Border Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Windows activation watermark · Beta" FontWeight="SemiBold" />
+                        <TextBlock Text="This beta changes the Spot Verifier (svsvc) service startup setting, which may affect Windows system protection or restore tasks. It does not activate Windows or unlock paid features. A Windows update may reset the setting. Test at your own risk." TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button x:Name="DisableActivationWatermarkButton" Content="Set svsvc to Disabled (beta)" Click="DisableActivationWatermarkButton_Click" />
+                            <Button x:Name="RestoreSvsvcButton" Content="Restore previous setting" Click="RestoreSvsvcButton_Click" />
+                        </StackPanel>
+                        <TextBlock x:Name="SvsvcStatusText" Opacity="0.72" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
                 <InfoBar IsOpen="True" Severity="Warning" IsClosable="False"
                          Title="Preview build caveat"
-                         Message="This changes Explorer's live process memory. It does not activate Windows or alter system files. Windows updates can change the internal symbol and temporarily break compatibility." />
+                         Message="The Insider watermark change patches Explorer's live process memory. The optional activation watermark beta changes the svsvc registry setting. Neither activates Windows or unlocks paid features." />
 
                 <TextBlock Text="Watermark Guard checks shell32's matching PDB first, then a validated nearby Insider PDB if needed. Keep the tray app running to reapply the change after Explorer restarts." TextWrapping="Wrap" Opacity="0.7" />
             </StackPanel>
