@@ -14,7 +14,7 @@ Created by [@XZDDev](https://github.com/XZDDev) · [xzddev.uk](https://xzddev.uk
 2. Run the setup and follow its prompts. It selects the native x64 or ARM64 build for your Windows device.
 3. Launch Watermark Guard. On first use, it needs internet access to retrieve the matching or nearby Microsoft PDB and, when needed, the reference `shell32.dll`; these are cached in `%LOCALAPPDATA%\WatermarkGuard\Symbols`.
 4. Leave the app running in the notification area to monitor Explorer. Closing the window minimizes it there; choose **Exit** from the tray menu to stop it.
-5. Turn on **Keep active across Explorer and Windows restarts** if you want the app to start hidden at sign-in. This setting applies only to your Windows account.
+5. Turn on **Keep active across Explorer and Windows restarts** to run Watermark Guard at sign-in and reapply after Explorer restarts. Turn on **Start minimized to system tray** to hide its window when the app launches. Both settings apply only to your Windows account.
 
 The app's **Apply now** button retries the current Explorer process. A nearby-build match is accepted only when multiple code anchors identify one candidate and the candidate is a function entry with the same size as the PDB reference. Explorer or Windows updates can change the internal routine.
 

@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window
         _tray.Show();
         _loading = true;
         PersistenceSwitch.IsOn = StartupRegistration.IsEnabled;
+        StartMinimizedSwitch.IsOn = StartupRegistration.IsStartMinimized;
         _loading = false;
         SystemText.Text = $"Windows {Environment.OSVersion.Version} | {RuntimeInformation.ProcessArchitecture} | {(IsAdministrator() ? "Administrator" : "Standard user")}";
         _monitor.StatusChanged += Monitor_StatusChanged;
@@ -124,6 +125,22 @@ public sealed partial class MainWindow : Window
             PersistenceSwitch.IsOn = StartupRegistration.IsEnabled;
             _loading = false;
             SetStatus($"Could not update sign-in setting: {ex.Message}");
+        }
+    }
+
+    private void StartMinimizedSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        try
+        {
+            StartupRegistration.SetStartMinimized(StartMinimizedSwitch.IsOn);
+        }
+        catch (Exception ex)
+        {
+            _loading = true;
+            StartMinimizedSwitch.IsOn = StartupRegistration.IsStartMinimized;
+            _loading = false;
+            SetStatus($"Could not update start-minimized setting: {ex.Message}");
         }
     }
 

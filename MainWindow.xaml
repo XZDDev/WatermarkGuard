@@ -36,6 +36,8 @@
 
                 <ToggleSwitch x:Name="PersistenceSwitch" Header="Keep active across Explorer and Windows restarts"
                               OffContent="Off" OnContent="On" Toggled="PersistenceSwitch_Toggled" />
+                <ToggleSwitch x:Name="StartMinimizedSwitch" Header="Start minimized to system tray"
+                              OffContent="Off" OnContent="On" Toggled="StartMinimizedSwitch_Toggled" />
 
                 <InfoBar IsOpen="True" Severity="Warning" IsClosable="False"
                          Title="Preview build caveat"

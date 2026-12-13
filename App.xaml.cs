@@ -18,7 +18,9 @@ public partial class App : Microsoft.UI.Xaml.Application
         {
             _window = new MainWindow();
             _window.Activate();
-            if (args.Arguments.Contains("--background", StringComparison.OrdinalIgnoreCase)) _window.HideToTray();
+            if (StartupRegistration.IsStartMinimized ||
+                args.Arguments.Contains("--background", StringComparison.OrdinalIgnoreCase))
+                _window.HideToTray();
         }
         catch (Exception ex)
         {
